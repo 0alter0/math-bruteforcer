@@ -5,12 +5,12 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const MAX_DIGITS: usize = 80;
-const MAX_EXACT_DIGITS: usize = 12;
+const MAX_EXACT_DIGITS: usize = 16;
 const MAX_DEPTH: usize = 50;
 const DEFAULT_CANDIDATES_PER_CELL: usize = 24;
 const MAX_CANDIDATES_PER_CELL: usize = 2000;
-const MAX_ABS_VALUE: f64 = 1.0e12;
-const MAX_INTEGER_ARGUMENT: f64 = 1.0e12;
+const MAX_ABS_VALUE: f64 = 1.0e16;
+const MAX_INTEGER_ARGUMENT: f64 = 1.0e16;
 
 #[derive(Clone, Copy)]
 enum UnaryOp {
@@ -206,6 +206,22 @@ enum UnaryOp {
     IsNegative,
     IsZero,
     Log1pmx,
+    Padovan,
+    Jacobsthal,
+    Motzkin,
+    CollatzSteps,
+    IsPalindrome,
+    Repunit,
+    EllipticK,
+    EllipticE,
+    IsqrtFloor,
+    IsqrtCeil,
+    SqrtFract,
+    SqrtOnePlusSq,
+    SqrtOneMinusSq,
+    SqrtSqMinusOne,
+    Pow15,
+    FourthRoot,
 }
 
 #[derive(Clone, Copy)]
@@ -313,6 +329,44 @@ enum BinaryOp {
     ExtendedGcdGcd,
     ExtendedGcdX,
     ExtendedGcdY,
+    Concat,
+    RepeatDigits,
+    Interleave,
+    DigitwiseAdd,
+    DigitwiseSub,
+    DigitwiseMul,
+    DigitwiseMax,
+    DigitwiseMin,
+    DigitwiseAbsDiff,
+    DigitDot,
+    CommonDigits,
+    Lah,
+    Ackermann,
+    Tetration,
+    LegendreP,
+    ChebyshevT,
+    ChebyshevU,
+    HermiteH,
+    HermiteHe,
+    Laguerre,
+    BesselJn,
+    DigitwiseMod,
+    DigitwiseDiv,
+    DigitwisePow,
+    DigitwiseXor,
+    DigitwiseAvg,
+    ConcatReversed,
+    RotateDigits,
+    SqrtSum,
+    SqrtDiffAbs,
+    SqrtDiffSquares,
+    MulSqrt,
+    DivSqrt,
+    AddSqrt,
+    SubSqrt,
+    SqrtAddSqrt,
+    SqrtSubSqrt,
+    NestedSqrt,
 }
 
 type CachedUnaryResults = Arc<[(f64, UnaryOp)]>;
@@ -382,6 +436,44 @@ enum ComplexUnaryOp {
     Sin,
     Cos,
     Tan,
+    Sinh,
+    Cosh,
+    Tanh,
+    Asin,
+    Acos,
+    Atan,
+    Asinh,
+    Acosh,
+    Atanh,
+    Reciprocal,
+    Square,
+    Cube,
+    Neg,
+    Cbrt,
+    Log2,
+    Log10,
+    Sec,
+    Csc,
+    Cot,
+    Sech,
+    Csch,
+    Coth,
+    Signum,
+    Modulus,
+    Exp2,
+    Expm1,
+    Ln1p,
+    Asec,
+    Acsc,
+    Acot,
+    Asech,
+    Acsch,
+    Acoth,
+    Fourth,
+    Rsqrt,
+    Sinc,
+    Cis,
+    Gamma,
 }
 
 #[derive(Clone, Copy)]
@@ -392,6 +484,20 @@ enum ComplexBinaryOp {
     Divide,
     Power,
     Logarithm,
+    Average,
+    GeometricMean,
+    ConjugateMultiply,
+    Distance,
+    Root,
+    Rect,
+    Polar,
+    Hypot,
+    Dot,
+    Cross,
+    HarmonicMean,
+    ParallelSum,
+    MaxMagnitude,
+    MinMagnitude,
 }
 
 #[derive(Clone, Copy)]
@@ -565,6 +671,98 @@ impl Complex {
             exponent.re * logarithm.re - exponent.im * logarithm.im,
             exponent.re * logarithm.im + exponent.im * logarithm.re,
         ).exp())
+    }
+}
+
+impl Complex {
+    #[inline]
+    fn add(self, rhs: Self) -> Self {
+        Self::new(self.re + rhs.re, self.im + rhs.im)
+    }
+
+    #[inline]
+    fn sub(self, rhs: Self) -> Self {
+        Self::new(self.re - rhs.re, self.im - rhs.im)
+    }
+
+    #[inline]
+    fn mul(self, rhs: Self) -> Self {
+        Self::new(
+            self.re * rhs.re - self.im * rhs.im,
+            self.re * rhs.im + self.im * rhs.re,
+        )
+    }
+
+    #[inline]
+    fn scale(self, factor: f64) -> Self {
+        Self::new(self.re * factor, self.im * factor)
+    }
+
+    #[inline]
+    fn recip(self) -> Option<Self> {
+        Self::new(1.0, 0.0).div(self)
+    }
+
+    #[inline]
+    fn sinh(self) -> Self {
+        Self::new(self.re.sinh() * self.im.cos(), self.re.cosh() * self.im.sin())
+    }
+
+    #[inline]
+    fn cosh(self) -> Self {
+        Self::new(self.re.cosh() * self.im.cos(), self.re.sinh() * self.im.sin())
+    }
+
+    #[inline]
+    fn tanh(self) -> Option<Self> {
+        self.sinh().div(self.cosh())
+    }
+
+    fn asinh(self) -> Option<Self> {
+        let root = self.mul(self).add(Self::new(1.0, 0.0)).sqrt();
+        self.add(root).ln()
+    }
+
+    fn acosh(self) -> Option<Self> {
+        let one = Self::new(1.0, 0.0);
+        let root = self.add(one).sqrt().mul(self.sub(one).sqrt());
+        self.add(root).ln()
+    }
+
+    fn atanh(self) -> Option<Self> {
+        let one = Self::new(1.0, 0.0);
+        let up = one.add(self).ln()?;
+        let down = one.sub(self).ln()?;
+        Some(up.sub(down).scale(0.5))
+    }
+
+    fn asin(self) -> Option<Self> {
+        let one = Self::new(1.0, 0.0);
+        let iz = Self::new(-self.im, self.re);
+        let root = one.sub(self.mul(self)).sqrt();
+        let logarithm = iz.add(root).ln()?;
+        Some(Self::new(logarithm.im, -logarithm.re))
+    }
+
+    fn acos(self) -> Option<Self> {
+        let arcsine = self.asin()?;
+        Some(Self::new(std::f64::consts::FRAC_PI_2 - arcsine.re, -arcsine.im))
+    }
+
+    fn atan(self) -> Option<Self> {
+        let one = Self::new(1.0, 0.0);
+        let iz = Self::new(-self.im, self.re);
+        let difference = one.sub(iz).ln()?.sub(one.add(iz).ln()?);
+        Some(Self::new(-difference.im * 0.5, difference.re * 0.5))
+    }
+
+    fn ln1p(self) -> Option<Self> {
+        self.add(Self::new(1.0, 0.0)).ln()
+    }
+
+    #[inline]
+    fn cbrt(self) -> Option<Self> {
+        self.pow(Self::new(1.0 / 3.0, 0.0))
     }
 }
 
@@ -2663,7 +2861,261 @@ fn for_each_added_unary(value: f64, mut emit: impl FnMut(f64, UnaryOp)) {
     emit(if value.is_nan() { 1.0 } else { 0.0 }, UnaryOp::IsNan);
 }
 
+#[inline]
+fn bounded_value(v: f64) -> Option<f64> {
+    if v.is_finite() && v.abs() <= MAX_ABS_VALUE { Some(v) } else { None }
+}
+
+fn padovan_value(value: f64) -> Option<f64> {
+    let n = integer_argument(value)?;
+    if !(0..=140).contains(&n) { return None; }
+    let (mut a, mut b, mut c) = (1.0_f64, 1.0_f64, 1.0_f64);
+    for _ in 0..n { (a, b, c) = (b, c, a + b); }
+    bounded_value(a)
+}
+
+fn jacobsthal_value(value: f64) -> Option<f64> {
+    let n = integer_argument(value)?;
+    if !(0..=52).contains(&n) { return None; }
+    let (mut a, mut b) = (0.0_f64, 1.0_f64);
+    for _ in 0..n { (a, b) = (b, b + 2.0 * a); }
+    bounded_value(a)
+}
+
+fn motzkin_value(value: f64) -> Option<f64> {
+    let n = integer_argument(value)?;
+    if !(0..=34).contains(&n) { return None; }
+    let (mut prev, mut cur) = (1_i128, 1_i128);
+    if n == 0 { return Some(1.0); }
+    for i in 2..=(n as i128) {
+        let next = ((2 * i + 1) * cur + (3 * i - 3) * prev) / (i + 2);
+        prev = cur;
+        cur = next;
+    }
+    bounded_value(cur as f64)
+}
+
+fn lah_value(n: f64, k: f64) -> Option<f64> {
+    let n = integer_argument(n)?;
+    let k = integer_argument(k)?;
+    if n < 0 || k < 0 || n > 30 || k > n { return None; }
+    if n == 0 { return if k == 0 { Some(1.0) } else { None }; }
+    if k == 0 { return None; }
+    let (n, k) = (n as u128, k as u128);
+    let (m, r) = (n - 1, k - 1);
+    let mut c: u128 = 1;
+    for i in 1..=r { c = c * (m - r + i) / i; }
+    let mut p: u128 = 1;
+    for i in (k + 1)..=n { p = p.checked_mul(i)?; }
+    bounded_value(c.checked_mul(p)? as f64)
+}
+
+fn collatz_steps_value(value: f64) -> Option<f64> {
+    let n = integer_argument(value)?;
+    if n < 1 { return None; }
+    let mut x = n as u128;
+    let mut steps = 0u32;
+    while x != 1 {
+        x = if x % 2 == 0 { x / 2 } else { 3 * x + 1 };
+        steps += 1;
+        if steps > 2000 { return None; }
+    }
+    Some(steps as f64)
+}
+
+fn is_palindrome_value(value: f64) -> Option<f64> {
+    let (d, len) = nonneg_digits(value)?;
+    Some(if (0..len / 2).all(|i| d[i] == d[len - 1 - i]) { 1.0 } else { 0.0 })
+}
+
+fn repunit_value(value: f64) -> Option<f64> {
+    let n = integer_argument(value)?;
+    if !(0..=16).contains(&n) { return None; }
+    let mut r = 0.0_f64;
+    for _ in 0..n { r = r * 10.0 + 1.0; }
+    Some(r)
+}
+
+fn ackermann_value(m: f64, n: f64) -> Option<f64> {
+    let m = integer_argument(m)?;
+    let n = integer_argument(n)?;
+    if m < 0 || n < 0 { return None; }
+    match m {
+        0 => bounded_value(n as f64 + 1.0),
+        1 => bounded_value(n as f64 + 2.0),
+        2 => bounded_value(2.0 * n as f64 + 3.0),
+        3 => if n <= 60 { bounded_value(2.0_f64.powi(n as i32 + 3) - 3.0) } else { None },
+        4 => match n { 0 => Some(13.0), 1 => Some(65533.0), _ => None },
+        5 => if n == 0 { Some(65533.0) } else { None },
+        _ => None,
+    }
+}
+
+fn tetration_value(base: f64, height: f64) -> Option<f64> {
+    let h = integer_argument(height)?;
+    if !(0..=8).contains(&h) || !base.is_finite() { return None; }
+    let mut v = 1.0_f64;
+    for _ in 0..h {
+        v = base.powf(v);
+        if !v.is_finite() || v.abs() > MAX_ABS_VALUE { return None; }
+    }
+    Some(v)
+}
+
+#[inline]
+fn poly_degree(n: f64, max: i64) -> Option<usize> {
+    let n = integer_argument(n)?;
+    if (0..=max).contains(&n) { Some(n as usize) } else { None }
+}
+
+fn recur_poly(n: usize, p0: f64, p1: f64, step: impl Fn(f64, f64, f64) -> f64) -> f64 {
+    if n == 0 { return p0; }
+    let (mut a, mut b) = (p0, p1);
+    for k in 1..n {
+        let next = step(k as f64, a, b);
+        a = b;
+        b = next;
+    }
+    b
+}
+
+fn legendre_poly_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 100)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, x, |k, a, b| ((2.0 * k + 1.0) * x * b - k * a) / (k + 1.0)))
+}
+
+fn chebyshev_t_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 100)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, x, |_, a, b| 2.0 * x * b - a))
+}
+
+fn chebyshev_u_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 100)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, 2.0 * x, |_, a, b| 2.0 * x * b - a))
+}
+
+fn hermite_h_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 60)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, 2.0 * x, |k, a, b| 2.0 * x * b - 2.0 * k * a))
+}
+
+fn hermite_he_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 60)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, x, |k, a, b| x * b - k * a))
+}
+
+fn laguerre_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 100)?;
+    if !x.is_finite() { return None; }
+    bounded_value(recur_poly(n, 1.0, 1.0 - x, |k, a, b| ((2.0 * k + 1.0 - x) * b - k * a) / (k + 1.0)))
+}
+
+fn bessel_jn_value(n: f64, x: f64) -> Option<f64> {
+    let n = poly_degree(n, 60)?;
+    if !x.is_finite() || x.abs() > 200.0 { return None; }
+    let samples = 2 * (x.abs().ceil() as usize + n) + 48;
+    let step = 2.0 * std::f64::consts::PI / samples as f64;
+    let nf = n as f64;
+    let mut sum = 0.0_f64;
+    for k in 0..samples {
+        let t = step * k as f64;
+        sum += (nf * t - x * t.sin()).cos();
+    }
+    let v = sum / samples as f64;
+    bounded_value(if v.abs() < 1e-15 { 0.0 } else { v })
+}
+
+fn elliptic_k_value(m: f64) -> Option<f64> {
+    if !m.is_finite() || m >= 1.0 || m < -1.0e6 { return None; }
+    let (mut a, mut b) = (1.0_f64, (1.0 - m).sqrt());
+    for _ in 0..40 {
+        if (a - b).abs() <= 1e-16 * a { break; }
+        (a, b) = ((a + b) * 0.5, (a * b).sqrt());
+    }
+    bounded_value(std::f64::consts::FRAC_PI_2 / a)
+}
+
+fn elliptic_e_value(m: f64) -> Option<f64> {
+    if !m.is_finite() || m > 1.0 || m < -1.0e6 { return None; }
+    if m == 1.0 { return Some(1.0); }
+    let (mut a, mut b) = (1.0_f64, (1.0 - m).sqrt());
+    let mut sum = 0.5 * m;
+    let mut pow2 = 0.5_f64;
+    for _ in 0..40 {
+        let c = (a - b) * 0.5;
+        let next_a = (a + b) * 0.5;
+        b = (a * b).sqrt();
+        a = next_a;
+        pow2 *= 2.0;
+        sum += pow2 * c * c;
+        if c.abs() < 1e-17 * a { break; }
+    }
+    bounded_value(std::f64::consts::FRAC_PI_2 / a * (1.0 - sum))
+}
+
+fn digitwise_map(a: f64, b: f64, f: impl Fn(u8, u8) -> u8) -> Option<f64> {
+    let (da, la) = nonneg_digits(a)?;
+    let (db, lb) = nonneg_digits(b)?;
+    let n = la.max(lb);
+    let mut out = [0u8; 20];
+    for i in 0..n {
+        let x = if i < la { da[i] } else { 0 };
+        let y = if i < lb { db[i] } else { 0 };
+        out[i] = f(x, y) % 10;
+    }
+    value_from_digits_lsb(&out[..n])
+}
+
+fn concat_reversed_value(a: f64, b: f64) -> Option<f64> {
+    concat_digits(a, reverse_digits(b)?)
+}
+
+fn rotate_digits_value(a: f64, b: f64) -> Option<f64> {
+    let (d, len) = nonneg_digits(a)?;
+    let k = integer_argument(b)?;
+    if k < 0 || len < 2 { return None; }
+    let k = (k as usize) % len;
+    if k == 0 { return None; }
+    let mut out = [0u8; 20];
+    for i in 0..len { out[i] = d[(i + len - k) % len]; }
+    value_from_digits_lsb(&out[..len])
+}
+
+impl Complex {
+    fn gamma(self) -> Option<Self> {
+        const G: f64 = 7.0;
+        const COEF: [f64; 9] = [
+            0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+            771.32342877765313, -176.61502916214059, 12.507343278686905,
+            -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+        ];
+        if self.im == 0.0 && self.re <= 0.0 && self.re.fract() == 0.0 { return None; }
+        let result = if self.re < 0.5 {
+            let pi = std::f64::consts::PI;
+            let reflected = Complex::new(1.0 - self.re, -self.im).gamma()?;
+            Complex::new(pi, 0.0).div(self.scale(pi).sin().mul(reflected))?
+        } else {
+            let z = Complex::new(self.re - 1.0, self.im);
+            let mut x = Complex::new(COEF[0], 0.0);
+            for (i, c) in COEF.iter().enumerate().skip(1) {
+                x = x.add(Complex::new(*c, 0.0).div(Complex::new(z.re + i as f64, z.im))?);
+            }
+            let t = Complex::new(z.re + G + 0.5, z.im);
+            let power = Complex::new(z.re + 0.5, z.im).mul(t.ln()?).sub(t).exp();
+            power.mul(x).scale((2.0 * std::f64::consts::PI).sqrt())
+        };
+        if result.is_finite() { Some(result) } else { None }
+    }
+}
+
 fn for_each_complex_unary_result(value: Complex, mut emit: impl FnMut(Complex, ComplexUnaryOp)) {
+    let ln2 = std::f64::consts::LN_2;
+    let ln10 = std::f64::consts::LN_10;
     if value.im == 0.0 {
         if value.re < 0.0 {
             let argument = std::f64::consts::PI;
@@ -2671,8 +3123,43 @@ fn for_each_complex_unary_result(value: Complex, mut emit: impl FnMut(Complex, C
             emit(Complex::new(argument, 0.0), ComplexUnaryOp::Phase);
             if let Some(logarithm) = value.ln() {
                 emit(logarithm, ComplexUnaryOp::Ln);
+                emit(logarithm.scale(1.0 / ln2), ComplexUnaryOp::Log2);
+                emit(logarithm.scale(1.0 / ln10), ComplexUnaryOp::Log10);
             }
             emit(value.sqrt(), ComplexUnaryOp::Sqrt);
+            if let Some(root) = value.cbrt() {
+                emit(root, ComplexUnaryOp::Cbrt);
+            }
+        }
+        if value.re.abs() > 1.0 {
+            if let Some(result) = value.asin() {
+                emit(result, ComplexUnaryOp::Asin);
+            }
+            if let Some(result) = value.acos() {
+                emit(result, ComplexUnaryOp::Acos);
+            }
+            if let Some(result) = value.atanh() {
+                emit(result, ComplexUnaryOp::Atanh);
+            }
+        }
+        if value.re < 1.0 {
+            if let Some(result) = value.acosh() {
+                emit(result, ComplexUnaryOp::Acosh);
+            }
+        }
+        if value.re < -1.0 {
+            if let Some(result) = value.ln1p() { emit(result, ComplexUnaryOp::Ln1p); }
+        }
+        if value.re != 0.0 && value.re.abs() < 1.0 {
+            if let Some(result) = value.recip().and_then(|r| r.acos()) { emit(result, ComplexUnaryOp::Asec); }
+            if let Some(result) = value.recip().and_then(|r| r.asin()) { emit(result, ComplexUnaryOp::Acsc); }
+            if let Some(result) = value.recip().and_then(|r| r.atanh()) { emit(result, ComplexUnaryOp::Acoth); }
+        }
+        if value.re != 0.0 && (value.re > 1.0 || value.re < 0.0) {
+            if let Some(result) = value.recip().and_then(|r| r.acosh()) { emit(result, ComplexUnaryOp::Asech); }
+        }
+        if value.re < 0.0 {
+            if let Some(result) = value.sqrt().recip() { emit(result, ComplexUnaryOp::Rsqrt); }
         }
         return;
     }
@@ -2685,16 +3172,90 @@ fn for_each_complex_unary_result(value: Complex, mut emit: impl FnMut(Complex, C
     let norm = value.re * value.re + value.im * value.im;
     emit(Complex::new(norm, 0.0), ComplexUnaryOp::Norm);
     emit(Complex::new(argument, 0.0), ComplexUnaryOp::Phase);
+    let modulus = value.magnitude();
+    emit(Complex::new(modulus, 0.0), ComplexUnaryOp::Modulus);
+    if modulus > 0.0 && modulus.is_finite() {
+        emit(Complex::new(value.re / modulus, value.im / modulus), ComplexUnaryOp::Signum);
+    }
     emit(value.exp(), ComplexUnaryOp::Exp);
     if let Some(logarithm) = value.ln() {
         emit(logarithm, ComplexUnaryOp::Ln);
+        emit(logarithm.scale(1.0 / ln2), ComplexUnaryOp::Log2);
+        emit(logarithm.scale(1.0 / ln10), ComplexUnaryOp::Log10);
     }
     emit(value.sqrt(), ComplexUnaryOp::Sqrt);
+    if let Some(root) = value.cbrt() {
+        emit(root, ComplexUnaryOp::Cbrt);
+    }
     emit(value.sin(), ComplexUnaryOp::Sin);
     emit(value.cos(), ComplexUnaryOp::Cos);
     if let Some(tangent) = value.tan() {
         emit(tangent, ComplexUnaryOp::Tan);
     }
+    emit(value.sinh(), ComplexUnaryOp::Sinh);
+    emit(value.cosh(), ComplexUnaryOp::Cosh);
+    if let Some(result) = value.tanh() {
+        emit(result, ComplexUnaryOp::Tanh);
+    }
+    if let Some(result) = value.asin() {
+        emit(result, ComplexUnaryOp::Asin);
+    }
+    if let Some(result) = value.acos() {
+        emit(result, ComplexUnaryOp::Acos);
+    }
+    if let Some(result) = value.atan() {
+        emit(result, ComplexUnaryOp::Atan);
+    }
+    if let Some(result) = value.asinh() {
+        emit(result, ComplexUnaryOp::Asinh);
+    }
+    if let Some(result) = value.acosh() {
+        emit(result, ComplexUnaryOp::Acosh);
+    }
+    if let Some(result) = value.atanh() {
+        emit(result, ComplexUnaryOp::Atanh);
+    }
+    if let Some(result) = value.recip() {
+        emit(result, ComplexUnaryOp::Reciprocal);
+    }
+    let square = value.mul(value);
+    emit(square, ComplexUnaryOp::Square);
+    emit(square.mul(value), ComplexUnaryOp::Cube);
+    emit(Complex::new(-value.re, -value.im), ComplexUnaryOp::Neg);
+    if let Some(result) = value.cos().recip() {
+        emit(result, ComplexUnaryOp::Sec);
+    }
+    if let Some(result) = value.sin().recip() {
+        emit(result, ComplexUnaryOp::Csc);
+    }
+    if let Some(result) = value.tan().and_then(|t| t.recip()) {
+        emit(result, ComplexUnaryOp::Cot);
+    }
+    if let Some(result) = value.cosh().recip() {
+        emit(result, ComplexUnaryOp::Sech);
+    }
+    if let Some(result) = value.sinh().recip() {
+        emit(result, ComplexUnaryOp::Csch);
+    }
+    if let Some(result) = value.tanh().and_then(|t| t.recip()) {
+        emit(result, ComplexUnaryOp::Coth);
+    }
+    emit(value.scale(std::f64::consts::LN_2).exp(), ComplexUnaryOp::Exp2);
+    emit(value.exp().sub(Complex::new(1.0, 0.0)), ComplexUnaryOp::Expm1);
+    if let Some(result) = value.add(Complex::new(1.0, 0.0)).ln() { emit(result, ComplexUnaryOp::Ln1p); }
+    if let Some(r) = value.recip() {
+        if let Some(result) = r.acos() { emit(result, ComplexUnaryOp::Asec); }
+        if let Some(result) = r.asin() { emit(result, ComplexUnaryOp::Acsc); }
+        if let Some(result) = r.atan() { emit(result, ComplexUnaryOp::Acot); }
+        if let Some(result) = r.acosh() { emit(result, ComplexUnaryOp::Asech); }
+        if let Some(result) = r.asinh() { emit(result, ComplexUnaryOp::Acsch); }
+        if let Some(result) = r.atanh() { emit(result, ComplexUnaryOp::Acoth); }
+    }
+    emit(square.mul(square), ComplexUnaryOp::Fourth);
+    if let Some(result) = value.sqrt().recip() { emit(result, ComplexUnaryOp::Rsqrt); }
+    if let Some(result) = value.sin().div(value) { emit(result, ComplexUnaryOp::Sinc); }
+    emit(Complex::new(-value.im, value.re).exp(), ComplexUnaryOp::Cis);
+    if let Some(result) = value.gamma() { emit(result, ComplexUnaryOp::Gamma); }
 }
 
 fn for_each_added_unary_cached(value: f64, mut emit: impl FnMut(f64, UnaryOp)) {
@@ -2862,6 +3423,44 @@ fn render_node(node_id: usize, nodes: &[ExprNode], digits: &[u8], out: &mut Stri
                 ComplexUnaryOp::Sin => "complex_sin",
                 ComplexUnaryOp::Cos => "complex_cos",
                 ComplexUnaryOp::Tan => "complex_tan",
+                ComplexUnaryOp::Sinh => "complex_sinh",
+                ComplexUnaryOp::Cosh => "complex_cosh",
+                ComplexUnaryOp::Tanh => "complex_tanh",
+                ComplexUnaryOp::Asin => "complex_asin",
+                ComplexUnaryOp::Acos => "complex_acos",
+                ComplexUnaryOp::Atan => "complex_atan",
+                ComplexUnaryOp::Asinh => "complex_asinh",
+                ComplexUnaryOp::Acosh => "complex_acosh",
+                ComplexUnaryOp::Atanh => "complex_atanh",
+                ComplexUnaryOp::Reciprocal => "complex_recip",
+                ComplexUnaryOp::Square => "complex_square",
+                ComplexUnaryOp::Cube => "complex_cube",
+                ComplexUnaryOp::Neg => "complex_neg",
+                ComplexUnaryOp::Cbrt => "complex_cbrt",
+                ComplexUnaryOp::Log2 => "complex_log2",
+                ComplexUnaryOp::Log10 => "complex_log10",
+                ComplexUnaryOp::Sec => "complex_sec",
+                ComplexUnaryOp::Csc => "complex_csc",
+                ComplexUnaryOp::Cot => "complex_cot",
+                ComplexUnaryOp::Sech => "complex_sech",
+                ComplexUnaryOp::Csch => "complex_csch",
+                ComplexUnaryOp::Coth => "complex_coth",
+                ComplexUnaryOp::Signum => "complex_signum",
+                ComplexUnaryOp::Modulus => "modulus",
+                ComplexUnaryOp::Exp2 => "complex_exp2",
+                ComplexUnaryOp::Expm1 => "complex_expm1",
+                ComplexUnaryOp::Ln1p => "complex_ln1p",
+                ComplexUnaryOp::Asec => "complex_asec",
+                ComplexUnaryOp::Acsc => "complex_acsc",
+                ComplexUnaryOp::Acot => "complex_acot",
+                ComplexUnaryOp::Asech => "complex_asech",
+                ComplexUnaryOp::Acsch => "complex_acsch",
+                ComplexUnaryOp::Acoth => "complex_acoth",
+                ComplexUnaryOp::Fourth => "complex_fourth",
+                ComplexUnaryOp::Rsqrt => "complex_rsqrt",
+                ComplexUnaryOp::Sinc => "complex_sinc",
+                ComplexUnaryOp::Cis => "complex_cis",
+                ComplexUnaryOp::Gamma => "complex_gamma",
             });
             out.push('(');
             render_node(child, nodes, digits, out);
@@ -2875,6 +3474,20 @@ fn render_node(node_id: usize, nodes: &[ExprNode], digits: &[u8], out: &mut Stri
                 ComplexBinaryOp::Divide => "complex_div",
                 ComplexBinaryOp::Power => "complex_pow",
                 ComplexBinaryOp::Logarithm => "complex_log",
+                ComplexBinaryOp::Average => "complex_average",
+                ComplexBinaryOp::GeometricMean => "complex_geomean",
+                ComplexBinaryOp::ConjugateMultiply => "complex_conj_mul",
+                ComplexBinaryOp::Distance => "complex_distance",
+                ComplexBinaryOp::Root => "complex_root",
+                ComplexBinaryOp::Rect => "complex_rect",
+                ComplexBinaryOp::Polar => "complex_polar",
+                ComplexBinaryOp::Hypot => "complex_hypot",
+                ComplexBinaryOp::Dot => "complex_dot",
+                ComplexBinaryOp::Cross => "complex_cross",
+                ComplexBinaryOp::HarmonicMean => "complex_harmonic_mean",
+                ComplexBinaryOp::ParallelSum => "complex_parallel_sum",
+                ComplexBinaryOp::MaxMagnitude => "complex_max_magnitude",
+                ComplexBinaryOp::MinMagnitude => "complex_min_magnitude",
             });
             out.push('(');
             render_node(left, nodes, digits, out);
@@ -3080,6 +3693,22 @@ fn unary_name(op: UnaryOp) -> &'static str {
         UnaryOp::IsNegative => "is_negative",
         UnaryOp::IsZero => "is_zero",
         UnaryOp::Log1pmx => "log1pmx",
+        UnaryOp::Padovan => "padovan",
+        UnaryOp::Jacobsthal => "jacobsthal",
+        UnaryOp::Motzkin => "motzkin",
+        UnaryOp::CollatzSteps => "collatz_steps",
+        UnaryOp::IsPalindrome => "is_palindrome",
+        UnaryOp::Repunit => "repunit",
+        UnaryOp::EllipticK => "elliptic_k",
+        UnaryOp::EllipticE => "elliptic_e",
+        UnaryOp::IsqrtFloor => "isqrt",
+        UnaryOp::IsqrtCeil => "isqrt_ceil",
+        UnaryOp::SqrtFract => "sqrt_fract",
+        UnaryOp::SqrtOnePlusSq => "sqrt_1_plus_sq",
+        UnaryOp::SqrtOneMinusSq => "sqrt_1_minus_sq",
+        UnaryOp::SqrtSqMinusOne => "sqrt_sq_minus_1",
+        UnaryOp::Pow15 => "pow_1_5",
+        UnaryOp::FourthRoot => "fourth_root",
         UnaryOp::Neg | UnaryOp::Square | UnaryOp::Cube | UnaryOp::Reciprocal
         | UnaryOp::Percent | UnaryOp::Factorial => unreachable!(),
     }
@@ -3198,6 +3827,44 @@ fn binary_name(op: BinaryOp) -> &'static str {
         BinaryOp::ExtendedGcdGcd => "extended_gcd_gcd",
         BinaryOp::ExtendedGcdX => "extended_gcd_x",
         BinaryOp::ExtendedGcdY => "extended_gcd_y",
+        BinaryOp::Concat => "concat",
+        BinaryOp::RepeatDigits => "repeat_digits",
+        BinaryOp::Interleave => "interleave",
+        BinaryOp::DigitwiseAdd => "digitwise_add",
+        BinaryOp::DigitwiseSub => "digitwise_sub",
+        BinaryOp::DigitwiseMul => "digitwise_mul",
+        BinaryOp::DigitwiseMax => "digitwise_max",
+        BinaryOp::DigitwiseMin => "digitwise_min",
+        BinaryOp::DigitwiseAbsDiff => "digitwise_absdiff",
+        BinaryOp::DigitDot => "digit_dot",
+        BinaryOp::CommonDigits => "common_digits",
+        BinaryOp::Lah => "lah",
+        BinaryOp::Ackermann => "ackermann",
+        BinaryOp::Tetration => "tetration",
+        BinaryOp::LegendreP => "legendre_p",
+        BinaryOp::ChebyshevT => "chebyshev_t",
+        BinaryOp::ChebyshevU => "chebyshev_u",
+        BinaryOp::HermiteH => "hermite_h",
+        BinaryOp::HermiteHe => "hermite_he",
+        BinaryOp::Laguerre => "laguerre",
+        BinaryOp::BesselJn => "bessel_jn",
+        BinaryOp::DigitwiseMod => "digitwise_mod",
+        BinaryOp::DigitwiseDiv => "digitwise_div",
+        BinaryOp::DigitwisePow => "digitwise_pow",
+        BinaryOp::DigitwiseXor => "digitwise_xor",
+        BinaryOp::DigitwiseAvg => "digitwise_avg",
+        BinaryOp::ConcatReversed => "concat_reversed",
+        BinaryOp::RotateDigits => "rotate_digits",
+        BinaryOp::SqrtSum => "sqrt_sum",
+        BinaryOp::SqrtDiffAbs => "sqrt_absdiff",
+        BinaryOp::SqrtDiffSquares => "sqrt_diff_squares",
+        BinaryOp::MulSqrt => "mul_sqrt",
+        BinaryOp::DivSqrt => "div_sqrt",
+        BinaryOp::AddSqrt => "add_sqrt",
+        BinaryOp::SubSqrt => "sub_sqrt",
+        BinaryOp::SqrtAddSqrt => "sqrt_add_sqrt",
+        BinaryOp::SqrtSubSqrt => "sqrt_sub_sqrt",
+        BinaryOp::NestedSqrt => "nested_sqrt",
         BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Mod
         | BinaryOp::Pow => unreachable!(),
     }
@@ -3302,13 +3969,14 @@ fn generate_long_binary_results(
     a: Candidate,
     b: Candidate,
 ) {
-    for_each_complex_binary_pair_result(a, b, |value, op| {
+    for_each_complex_binary_pair_result(a, b, |value, op, swapped| {
+            let (left_id, right_id) = if swapped { (b.node_id, a.node_id) } else { (a.node_id, b.node_id) };
         insert_complex_into_cell(
             cell,
             nodes,
             target,
             value,
-            ExprNode::ComplexBinary(op, a.node_id, b.node_id),
+            ExprNode::ComplexBinary(op, left_id, right_id),
         );
     });
     if a.imag != 0.0 || b.imag != 0.0 {
@@ -3854,6 +4522,189 @@ fn for_each_extra_unary(
     if let Some(result) = derangement_value(value) { emit(result, UnaryOp::Subfactorial); }
     if let Some(result) = superfactorial_value(value) { emit(result, UnaryOp::Superfactorial); }
     if let Some(result) = hyperfactorial_value(value) { emit(result, UnaryOp::Hyperfactorial); }
+    if let Some(r) = padovan_value(value) { emit(r, UnaryOp::Padovan); }
+    if let Some(r) = jacobsthal_value(value) { emit(r, UnaryOp::Jacobsthal); }
+    if let Some(r) = motzkin_value(value) { emit(r, UnaryOp::Motzkin); }
+    if let Some(r) = collatz_steps_value(value) { emit(r, UnaryOp::CollatzSteps); }
+    if let Some(r) = is_palindrome_value(value) { emit(r, UnaryOp::IsPalindrome); }
+    if let Some(r) = repunit_value(value) { emit(r, UnaryOp::Repunit); }
+    if let Some(r) = elliptic_k_value(value) { emit(r, UnaryOp::EllipticK); }
+    if let Some(r) = elliptic_e_value(value) { emit(r, UnaryOp::EllipticE); }
+    if value >= 0.0 {
+        let s = value.sqrt();
+        emit(s.floor(), UnaryOp::IsqrtFloor);
+        emit(s.ceil(), UnaryOp::IsqrtCeil);
+        emit(s - s.floor(), UnaryOp::SqrtFract);
+        emit(value * s, UnaryOp::Pow15);
+        emit(s.sqrt(), UnaryOp::FourthRoot);
+    }
+    emit((1.0 + value * value).sqrt(), UnaryOp::SqrtOnePlusSq);
+    if value.abs() <= 1.0 { emit((1.0 - value * value).sqrt(), UnaryOp::SqrtOneMinusSq); }
+    if value.abs() >= 1.0 { emit((value * value - 1.0).sqrt(), UnaryOp::SqrtSqMinusOne); }
+}
+
+#[inline]
+fn nonneg_digits(value: f64) -> Option<([u8; 20], usize)> {
+    let n = integer_argument(value)?;
+    if n < 0 {
+        return None;
+    }
+    let mut n = n as u64;
+    let mut buffer = [0u8; 20];
+    if n == 0 {
+        return Some((buffer, 1));
+    }
+    let mut len = 0usize;
+    while n > 0 {
+        buffer[len] = (n % 10) as u8;
+        n /= 10;
+        len += 1;
+    }
+    Some((buffer, len))
+}
+
+#[inline]
+fn value_from_digits_lsb(digits: &[u8]) -> Option<f64> {
+    let mut total: u128 = 0;
+    for &digit in digits.iter().rev() {
+        total = total * 10 + digit as u128;
+        if total as f64 > MAX_ABS_VALUE {
+            return None;
+        }
+    }
+    Some(total as f64)
+}
+
+fn concat_digits(a: f64, b: f64) -> Option<f64> {
+    let (da, la) = nonneg_digits(a)?;
+    let (db, lb) = nonneg_digits(b)?;
+    let mut joined = [0u8; 40];
+    joined[..lb].copy_from_slice(&db[..lb]);
+    joined[lb..lb + la].copy_from_slice(&da[..la]);
+    value_from_digits_lsb(&joined[..la + lb])
+}
+
+fn repeat_digits_value(a: f64, times: f64) -> Option<f64> {
+    let count = integer_argument(times)?;
+    if !(1..=16).contains(&count) {
+        return None;
+    }
+    let count = count as usize;
+    let (da, la) = nonneg_digits(a)?;
+    let total = la * count;
+    if total > 17 {
+        return None;
+    }
+    let mut joined = [0u8; 20];
+    for chunk in 0..count {
+        joined[chunk * la..(chunk + 1) * la].copy_from_slice(&da[..la]);
+    }
+    value_from_digits_lsb(&joined[..total])
+}
+
+fn interleave_digits(a: f64, b: f64) -> Option<f64> {
+    let (da, la) = nonneg_digits(a)?;
+    let (db, lb) = nonneg_digits(b)?;
+    let n = la.max(lb);
+    if 2 * n > 17 {
+        return None;
+    }
+    let mut out = [0u8; 20];
+    for i in 0..n {
+        out[2 * i] = if i < lb { db[i] } else { 0 };
+        out[2 * i + 1] = if i < la { da[i] } else { 0 };
+    }
+    value_from_digits_lsb(&out[..2 * n])
+}
+
+fn digitwise_sub_value(a: f64, b: f64) -> Option<f64> {
+    let (da, la) = nonneg_digits(a)?;
+    let (db, lb) = nonneg_digits(b)?;
+    let n = la.max(lb);
+    let mut out = [0u8; 20];
+    for i in 0..n {
+        let x = if i < la { da[i] } else { 0 };
+        let y = if i < lb { db[i] } else { 0 };
+        out[i] = (x + 10 - y) % 10;
+    }
+    value_from_digits_lsb(&out[..n])
+}
+
+fn digit_binary_symmetric(a: f64, b: f64, emit: &mut impl FnMut(f64, BinaryOp)) {
+    let (da, la) = match nonneg_digits(a) {
+        Some(v) => v,
+        None => return,
+    };
+    let (db, lb) = match nonneg_digits(b) {
+        Some(v) => v,
+        None => return,
+    };
+    let n = la.max(lb);
+    let mut add = [0u8; 20];
+    let mut mul = [0u8; 20];
+    let mut max = [0u8; 20];
+    let mut min = [0u8; 20];
+    let mut diff = [0u8; 20];
+    let mut dot = 0u32;
+    for i in 0..n {
+        let x = if i < la { da[i] } else { 0 };
+        let y = if i < lb { db[i] } else { 0 };
+        add[i] = (x + y) % 10;
+        mul[i] = (x * y) % 10;
+        max[i] = x.max(y);
+        min[i] = x.min(y);
+        diff[i] = x.abs_diff(y);
+        dot += x as u32 * y as u32;
+    }
+    let mut count_a = [0u8; 10];
+    let mut count_b = [0u8; 10];
+    for i in 0..la {
+        count_a[da[i] as usize] += 1;
+    }
+    for i in 0..lb {
+        count_b[db[i] as usize] += 1;
+    }
+    let common: u32 = (0..10).map(|d| count_a[d].min(count_b[d]) as u32).sum();
+
+    if let Some(v) = value_from_digits_lsb(&add[..n]) {
+        emit(v, BinaryOp::DigitwiseAdd);
+    }
+    if let Some(v) = value_from_digits_lsb(&mul[..n]) {
+        emit(v, BinaryOp::DigitwiseMul);
+    }
+    if let Some(v) = value_from_digits_lsb(&max[..n]) {
+        emit(v, BinaryOp::DigitwiseMax);
+    }
+    if let Some(v) = value_from_digits_lsb(&min[..n]) {
+        emit(v, BinaryOp::DigitwiseMin);
+    }
+    if let Some(v) = value_from_digits_lsb(&diff[..n]) {
+        emit(v, BinaryOp::DigitwiseAbsDiff);
+    }
+    emit(dot as f64, BinaryOp::DigitDot);
+    emit(common as f64, BinaryOp::CommonDigits);
+    if let Some(v) = digitwise_map(a, b, |x, y| (x ^ y) % 10) { emit(v, BinaryOp::DigitwiseXor); }
+    if let Some(v) = digitwise_map(a, b, |x, y| (x + y) / 2) { emit(v, BinaryOp::DigitwiseAvg); }
+}
+
+fn digit_binary_directional(a: f64, b: f64, emit: &mut impl FnMut(f64, BinaryOp)) {
+    if let Some(v) = concat_digits(a, b) {
+        emit(v, BinaryOp::Concat);
+    }
+    if let Some(v) = repeat_digits_value(a, b) {
+        emit(v, BinaryOp::RepeatDigits);
+    }
+    if let Some(v) = interleave_digits(a, b) {
+        emit(v, BinaryOp::Interleave);
+    }
+    if let Some(v) = digitwise_sub_value(a, b) {
+        emit(v, BinaryOp::DigitwiseSub);
+    }
+    if let Some(v) = digitwise_map(a, b, |x, y| if y == 0 { x } else { x % y }) { emit(v, BinaryOp::DigitwiseMod); }
+    if let Some(v) = digitwise_map(a, b, |x, y| if y == 0 { 0 } else { x / y }) { emit(v, BinaryOp::DigitwiseDiv); }
+    if let Some(v) = digitwise_map(a, b, |x, y| ((x as u32).pow(y as u32) % 10) as u8) { emit(v, BinaryOp::DigitwisePow); }
+    if let Some(v) = concat_reversed_value(a, b) { emit(v, BinaryOp::ConcatReversed); }
+    if let Some(v) = rotate_digits_value(a, b) { emit(v, BinaryOp::RotateDigits); }
 }
 
 fn for_each_extra_binary(a: f64, b: f64, mut emit: impl FnMut(f64, BinaryOp)) {
@@ -3890,6 +4741,8 @@ fn for_each_extra_binary(a: f64, b: f64, mut emit: impl FnMut(f64, BinaryOp)) {
     emit(a * b - a - b, BinaryOp::ProductMinusSum);
     let minimum = a.min(b);
     emit(minimum - ((-(a - minimum)).exp() + (-(b - minimum)).exp()).ln(), BinaryOp::SmoothMinimum);
+    digit_binary_symmetric(a, b, &mut emit);
+    if a >= 0.0 && b >= 0.0 { emit(a.sqrt() + b.sqrt(), BinaryOp::SqrtAddSqrt); }
 
 
 }
@@ -3991,6 +4844,29 @@ fn for_each_extra_binary_directional(a: f64, b: f64, mut emit: impl FnMut(f64, B
         }
     }
     emit(next_after_value(a, b), BinaryOp::NextAfter);
+    digit_binary_directional(a, b, &mut emit);
+    if let Some(v) = lah_value(a, b) { emit(v, BinaryOp::Lah); }
+    if let Some(v) = ackermann_value(a, b) { emit(v, BinaryOp::Ackermann); }
+    if let Some(v) = tetration_value(a, b) { emit(v, BinaryOp::Tetration); }
+    if let Some(v) = legendre_poly_value(a, b) { emit(v, BinaryOp::LegendreP); }
+    if let Some(v) = chebyshev_t_value(a, b) { emit(v, BinaryOp::ChebyshevT); }
+    if let Some(v) = chebyshev_u_value(a, b) { emit(v, BinaryOp::ChebyshevU); }
+    if let Some(v) = hermite_h_value(a, b) { emit(v, BinaryOp::HermiteH); }
+    if let Some(v) = hermite_he_value(a, b) { emit(v, BinaryOp::HermiteHe); }
+    if let Some(v) = laguerre_value(a, b) { emit(v, BinaryOp::Laguerre); }
+    if let Some(v) = bessel_jn_value(a, b) { emit(v, BinaryOp::BesselJn); }
+    if a + b >= 0.0 { emit((a + b).sqrt(), BinaryOp::SqrtSum); }
+    emit((a - b).abs().sqrt(), BinaryOp::SqrtDiffAbs);
+    if a * a >= b * b { emit((a * a - b * b).sqrt(), BinaryOp::SqrtDiffSquares); }
+    if b >= 0.0 {
+        let sb = b.sqrt();
+        emit(a * sb, BinaryOp::MulSqrt);
+        emit(a + sb, BinaryOp::AddSqrt);
+        emit(a - sb, BinaryOp::SubSqrt);
+        if b > 0.0 { emit(a / sb, BinaryOp::DivSqrt); }
+        if a >= 0.0 { emit(a.sqrt() - sb, BinaryOp::SqrtSubSqrt); }
+        if a + sb >= 0.0 { emit((a + sb).sqrt(), BinaryOp::NestedSqrt); }
+    }
 }
 
 fn cached_added_binary_results(a: f64, b: f64) -> CachedBinaryResults {
@@ -4385,31 +5261,94 @@ fn for_each_binary_pair_result(
 fn for_each_complex_binary_pair_result(
     a: Candidate,
     b: Candidate,
-    mut emit: impl FnMut(Complex, ComplexBinaryOp),
+    mut emit: impl FnMut(Complex, ComplexBinaryOp, bool),
 ) {
     let left = Complex::new(a.value, a.imag);
     let right = Complex::new(b.value, b.imag);
-    if left.im != 0.0 || right.im != 0.0 {
-        let add = Complex::new(left.re + right.re, left.im + right.im);
-        let sub = Complex::new(left.re - right.re, left.im - right.im);
-        let mul = Complex::new(
-            left.re * right.re - left.im * right.im,
-            left.re * right.im + left.im * right.re,
-        );
-        emit(add, ComplexBinaryOp::Add);
-        emit(sub, ComplexBinaryOp::Subtract);
-        emit(mul, ComplexBinaryOp::Multiply);
+    let involves_complex = left.im != 0.0 || right.im != 0.0;
+    if involves_complex {
+        emit(left.add(right), ComplexBinaryOp::Add, false);
+        emit(left.sub(right), ComplexBinaryOp::Subtract, false);
+        emit(right.sub(left), ComplexBinaryOp::Subtract, true);
+        emit(left.mul(right), ComplexBinaryOp::Multiply, false);
         if let Some(value) = left.div(right) {
-            emit(value, ComplexBinaryOp::Divide);
+            emit(value, ComplexBinaryOp::Divide, false);
         }
+        if let Some(value) = right.div(left) {
+            emit(value, ComplexBinaryOp::Divide, true);
+        }
+        emit(left.add(right).scale(0.5), ComplexBinaryOp::Average, false);
+        emit(left.mul(right).sqrt(), ComplexBinaryOp::GeometricMean, false);
+        emit(
+            left.mul(Complex::new(right.re, -right.im)),
+            ComplexBinaryOp::ConjugateMultiply,
+            false,
+        );
+        emit(
+            right.mul(Complex::new(left.re, -left.im)),
+            ComplexBinaryOp::ConjugateMultiply,
+            true,
+        );
+        emit(
+            Complex::new(left.sub(right).magnitude(), 0.0),
+            ComplexBinaryOp::Distance,
+            false,
+        );
     }
     if let Some(value) = left.pow(right) {
-        emit(value, ComplexBinaryOp::Power);
+        emit(value, ComplexBinaryOp::Power, false);
     }
     if let (Some(left_log), Some(right_log)) = (left.ln(), right.ln()) {
         if let Some(value) = left_log.div(right_log) {
-            emit(value, ComplexBinaryOp::Logarithm);
+            emit(value, ComplexBinaryOp::Logarithm, false);
         }
+    }
+    if let Some(value) = right.pow(left) {
+        if involves_complex || value.im != 0.0 {
+            emit(value, ComplexBinaryOp::Power, true);
+        }
+    }
+    if let (Some(left_log), Some(right_log)) = (left.ln(), right.ln()) {
+        if let Some(value) = right_log.div(left_log) {
+            if involves_complex || value.im != 0.0 {
+                emit(value, ComplexBinaryOp::Logarithm, true);
+            }
+        }
+    }
+    if let Some(exponent) = right.recip() {
+        if let Some(value) = left.pow(exponent) {
+            if involves_complex || value.im != 0.0 {
+                emit(value, ComplexBinaryOp::Root, false);
+            }
+        }
+    }
+    if let Some(exponent) = left.recip() {
+        if let Some(value) = right.pow(exponent) {
+            if involves_complex || value.im != 0.0 {
+                emit(value, ComplexBinaryOp::Root, true);
+            }
+        }
+    }
+    let i_right = Complex::new(-right.im, right.re);
+    let i_left = Complex::new(-left.im, left.re);
+    emit(left.add(i_right), ComplexBinaryOp::Rect, false);
+    emit(right.add(i_left), ComplexBinaryOp::Rect, true);
+    emit(left.mul(i_right.exp()), ComplexBinaryOp::Polar, false);
+    emit(right.mul(i_left.exp()), ComplexBinaryOp::Polar, true);
+    if involves_complex {
+        let conj_left = Complex::new(left.re, -left.im);
+        let conj_right = Complex::new(right.re, -right.im);
+        let dot = conj_left.mul(right);
+        emit(Complex::new(left.magnitude().hypot(right.magnitude()), 0.0), ComplexBinaryOp::Hypot, false);
+        emit(Complex::new(dot.re, 0.0), ComplexBinaryOp::Dot, false);
+        emit(Complex::new(dot.im, 0.0), ComplexBinaryOp::Cross, false);
+        emit(Complex::new(conj_right.mul(left).im, 0.0), ComplexBinaryOp::Cross, true);
+        if let Some(value) = left.mul(right).div(left.add(right)) {
+            emit(value, ComplexBinaryOp::ParallelSum, false);
+            emit(value.scale(2.0), ComplexBinaryOp::HarmonicMean, false);
+        }
+        emit(if left.magnitude() >= right.magnitude() { left } else { right }, ComplexBinaryOp::MaxMagnitude, false);
+        emit(if left.magnitude() <= right.magnitude() { left } else { right }, ComplexBinaryOp::MinMagnitude, false);
     }
 }
 
@@ -4436,7 +5375,7 @@ impl MaskWork {
         candidate_limit: usize,
         node_base: usize,
     ) -> Self {
-        let limit = (candidate_limit / (cost + 1)).max(1);
+        let limit = if cost == 0 { candidate_limit.max(128) } else { (candidate_limit / (cost + 1)).max(1) };
         Self {
             mask,
             full_mask,
@@ -4735,8 +5674,9 @@ fn process_binary_partitions(
                             gamma_cache,
                             |value, node| work.insert(cost, value, node),
                         );
-                        for_each_complex_binary_pair_result(a, b, |value, op| {
-                            work.complex_binary(cost, value, a.node_id, b.node_id, op);
+                        for_each_complex_binary_pair_result(a, b, |value, op, swapped| {
+            let (left_id, right_id) = if swapped { (b.node_id, a.node_id) } else { (a.node_id, b.node_id) };
+                            work.complex_binary(cost, value, left_id, right_id, op);
                         });
                         if work.found_solution {
                             return;
@@ -4780,8 +5720,9 @@ fn process_binary_partitions(
                             gamma_cache,
                             |value, node| work.insert(cost, value, node),
                         );
-                        for_each_complex_binary_pair_result(a, b, |value, op| {
-                            work.complex_binary(cost, value, a.node_id, b.node_id, op);
+                        for_each_complex_binary_pair_result(a, b, |value, op, swapped| {
+            let (left_id, right_id) = if swapped { (b.node_id, a.node_id) } else { (a.node_id, b.node_id) };
+                            work.complex_binary(cost, value, left_id, right_id, op);
                         });
                         if work.found_solution {
                             return;
@@ -4829,13 +5770,14 @@ fn process_binary_partitions(
                                         );
                                     },
                                 );
-                                for_each_complex_binary_pair_result(a, b, |value, op| {
+                                for_each_complex_binary_pair_result(a, b, |value, op, swapped| {
+            let (left_id, right_id) = if swapped { (b.node_id, a.node_id) } else { (a.node_id, b.node_id) };
                                     insert_complex_into_cell(
                                         &mut local_cell,
                                         &mut local_nodes,
                                         target,
                                         value,
-                                        ExprNode::ComplexBinary(op, a.node_id, b.node_id),
+                                        ExprNode::ComplexBinary(op, left_id, right_id),
                                     );
                                 });
                             }
@@ -5489,30 +6431,31 @@ fn read_line(prompt: &str) -> Option<String> {
     io::stdout().flush().ok()?;
 
     let mut input = String::new();
-    io::stdin().read_line(&mut input).ok()?;
+    if io::stdin().read_line(&mut input).ok()? == 0 {
+        return None;
+    }
     Some(input.trim().to_owned())
 }
 
-fn main() {
+fn standard_inputs() -> Option<(String, f64, usize)> {
     let number = match read_line("Number (digits only): ") {
         Some(value) if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) => value,
         _ => {
             println!("Enter a number made only of digits, such as 1234.");
-            return;
+            return None;
         }
     };
 
-    let digits: Vec<u8> = number.bytes().map(|b| b - b'0').collect();
-    if digits.len() > MAX_DIGITS {
+    if number.len() > MAX_DIGITS {
         println!("This version supports up to {MAX_DIGITS} digits.");
-        return;
+        return None;
     }
 
     let target = match read_line("Target number: ").and_then(|s| s.parse::<f64>().ok()) {
         Some(value) if value.is_finite() && value.abs() <= MAX_ABS_VALUE => value,
         _ => {
             println!("Enter a finite real target with absolute value at most {MAX_ABS_VALUE}.");
-            return;
+            return None;
         }
     };
 
@@ -5522,9 +6465,20 @@ fn main() {
         Some(value) if value <= MAX_DEPTH => value,
         _ => {
             println!("Enter a whole number from 0 to {MAX_DEPTH}.");
-            return;
+            return None;
         }
     };
+
+    Some((number, target, depth))
+}
+
+fn run() {
+    let (number, target, depth) = match standard_inputs() {
+        Some(values) => values,
+        None => return,
+    };
+
+    let digits: Vec<u8> = number.bytes().map(|b| b - b'0').collect();
 
     let exact_threshold = 0.0;
 
@@ -5626,4 +6580,8 @@ fn main() {
             candidate.score
         );
     }
+}
+
+fn main() {
+    run();
 }
